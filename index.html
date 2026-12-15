@@ -66,6 +66,7 @@ body.c560 #tg>span,body.c560 #setb>span{padding:4px 8px}
 #streak{position:absolute;top:8px;right:10px;z-index:15;background:rgba(8,12,40,.78);border:3px solid #fff3;padding:3px 8px;transition:.3s}
 #streak.hot{border-color:#fbbf24;box-shadow:0 0 22px #fbbf24aa}
 #fb{max-height:84%;overflow:auto}
+#quiz{padding-bottom:66px}
 body.c1000 #quiz{padding-bottom:66px}
 body.c900 #quiz{padding-top:52px}
 body.c560 #quiz{padding-bottom:66px}
@@ -643,11 +644,15 @@ const saveBoard=B=>{try{localStorage.setItem('rocksBoard',JSON.stringify(B))}cat
 const SHEET_URL='https://script.google.com/macros/s/AKfycbyL7yYFUBIbJlcE26b1mEnMBxnlJVM5LJhgy6P1PW2A57y9amLluc2XpYSJk6Mjd7Dz/exec';
 const accOf=x=>x.k/Math.max(1,x.k+x.w);
 const sortBoard=B=>B.sort((a,b)=>b.s-a.s||accOf(b)-accOf(a)||a.t-b.t);
+const nz=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
+const boardKey=x=>nz(x.n)+'|'+nz(x.c);
+/* one row per student (same name + class): keep the best score only */
+const dedupe=B=>{const m=new Map();for(const x of sortBoard(B.slice())){const k=boardKey(x);if(!m.has(k))m.set(k,x)}return[...m.values()]};
 async function syncBoard(){
   if(!SHEET_URL.startsWith('http'))return;
   try{
     const d=await (await fetch(SHEET_URL)).json();
-    saveBoard(sortBoard(d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}))).slice(0,50));
+    saveBoard(dedupe(d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}))).slice(0,50));
   }catch(e){}
 }
 function sendScore(e){
@@ -705,14 +710,14 @@ function chHud(){
 function endChallenge(){
   if(!chRunning)return;chRunning=false;$('fb').style.display='none';
   const e={n:chPlayer.n,c:chPlayer.c,s:chScore,k:chRight,w:chWrong,t:Date.now()},acc=x=>x.k/Math.max(1,x.k+x.w);
-  let B=loadBoard();B.push(e);B.sort((a,b)=>b.s-a.s||acc(b)-acc(a)||a.t-b.t);B=B.slice(0,50);saveBoard(B);sendScore(e);
+  let B=loadBoard();const prev=B.find(x=>boardKey(x)===boardKey(e));B=dedupe(B.concat(e)).slice(0,50);saveBoard(B);if(!prev||e.s>prev.s)sendScore(e);
   sfx.fan();['S','I','M'].forEach(ty=>{for(let i=0;i<30;i++)sp(ty,true)});
   showBoard(true,e,B);
 }
 let clrT=0;
 function showBoard(res,me,B){
   B=B||loadBoard();
-  const rank=me?B.findIndex(x=>x.t===me.t&&x.n===me.n)+1:0;
+  const mine=me?B.find(x=>boardKey(x)===boardKey(me)):null,rank=mine?B.indexOf(mine)+1:0;
   openPanel(res?'انتهى الوقت!':'لوحة الصدارة',pb=>{
     pb.style.flexDirection='column';pb.style.alignItems='center';pb.style.flexWrap='nowrap';
     const add=(txt,sz,col)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';lines(d,wrapPx(txt,sz,Math.max(200,pb.clientWidth-30)),sz,col);pb.append(d)};
@@ -720,11 +725,12 @@ function showBoard(res,me,B){
       add(me.n+' ('+me.c+')',28,'#ffffff');add('النتيجة: '+me.s+' نقطة',40,'#fbbf24');
       add('صحيحة: '+me.k+'  •  خاطئة: '+me.w+'  •  الدقة: '+Math.round(me.k/Math.max(1,me.k+me.w)*100)+'%',22,'#e0f2fe');
       add(rank?(rank===1?'أنت الأول في لوحة الصدارة!':'ترتيبك في لوحة الصدارة: '+rank):'لم تدخل أفضل 50 نتيجة هذه المرة',24,rank===1?'#4ade80':'#7dd3fc');
+      if(mine&&mine.s>me.s)add('أفضل نتيجة سابقة لك: '+mine.s+' نقطة',22,'#fde68a');
     }
     if(!B.length){add('لا توجد نتائج بعد. كن أول من يدخل لوحة الصدارة!',24,'#e0f2fe');return}
     const top=B.slice(0,10);
     top.forEach((x,i)=>{
-      const r=document.createElement('div');r.className='lrow'+(me&&x.t===me.t&&x.n===me.n?' me':'');
+      const r=document.createElement('div');r.className='lrow'+(me&&boardKey(x)===boardKey(me)?' me':'');
       const a=document.createElement('div'),b=document.createElement('div'),nm=x.n.length>16?x.n.slice(0,16)+'…':x.n,cl=x.c.length>10?x.c.slice(0,10)+'…':x.c;
       set(a,(i+1)+'.  '+nm+'  ('+cl+')',22,i===0?'#fbbf24':'#ffffff');set(b,x.s+' نقطة',22,i===0?'#fbbf24':'#4ade80');r.append(a,b);pb.append(r);
     });
