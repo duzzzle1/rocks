@@ -66,10 +66,10 @@ body.c560 #tg>span,body.c560 #setb>span{padding:4px 8px}
 #streak{position:absolute;top:8px;right:10px;z-index:15;background:rgba(8,12,40,.78);border:3px solid #fff3;padding:3px 8px;transition:.3s}
 #streak.hot{border-color:#fbbf24;box-shadow:0 0 22px #fbbf24aa}
 #fb{max-height:84%;overflow:auto}
-#quiz{padding-bottom:66px}
 body.c1000 #quiz{padding-bottom:66px}
 body.c900 #quiz{padding-top:52px}
 body.c560 #quiz{padding-bottom:66px}
+body.land #quiz{padding-bottom:86px}
 body.c900 #fb{bottom:142px;max-height:34%}
 #brt{position:absolute;bottom:8px;right:8px;z-index:18;display:flex;gap:8px}
 .btn:disabled{opacity:.5;animation:none;cursor:default}
@@ -154,7 +154,7 @@ function layout(){const getIH=()=>Math.floor(Math.min(window.innerHeight,documen
   const iw=innerWidth,ih=getIH(),land=iw>=ih,bw=land?1150:560,bh=land?690:880;IH=ih;document.documentElement.style.setProperty('--h',ih+'px');
   K=Math.max(.3,Math.min(MOBILE?.85:1,iw/bw,ih/bh));VW=iw/K;VH=ih/K;
   const a=document.getElementById('app');a.style.width=VW+'px';a.style.height=VH+'px';a.style.transform='scale('+K+')';
-  const c=document.body.classList;const n560=iw<600,n900=!land||VW<900,n1000=!land||VW<1000;c.toggle('c560',n560);c.toggle('c900',n900);c.toggle('c1000',n1000);
+  const c=document.body.classList;const n560=iw<600,n900=!land||VW<900,n1000=!land||VW<1000;c.toggle('c560',n560);c.toggle('c900',n900);c.toggle('c1000',n1000);c.toggle('land',land);
   const sig=[n560,n900,n1000,land].join();const ch=lastSig!==''&&sig!==lastSig;lastSig=sig;return ch}
 function T(txt,size,col){
   size=Math.max(20,Math.round(size*kk()));
