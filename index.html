@@ -631,13 +631,13 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&collOpen){if(cView==='info')
 
 /* ---------- panels / modes / challenge / leaderboard / settings / hint ---------- */
 function openPanel(title,build,btns){
-  rePanel=()=>openPanel(title,build,btns);panelOpen=true;$('pn').classList.add('on');
+  rePanel=()=>openPanel(title,build,btns);panelOpen=true;boardLive=false;$('pn').classList.add('on');
   const h=$('ph');h.replaceChildren(T(title,36,'#fbbf24'));
   const pb=$('pb');pb.replaceChildren();pb.style.cssText='';
   const pf=$('pf');pf.replaceChildren();btns.forEach(b=>pf.append(cbtn(b[0],b[1],b[2])));
   build(pb);
 }
-function closePanel(){panelOpen=false;$('pn').classList.remove('on')}
+function closePanel(){panelOpen=false;boardLive=false;$('pn').classList.remove('on')}
 const loadBoard=()=>{try{return JSON.parse(localStorage.getItem('rocksBoard')||'[]')}catch(e){return[]}};
 const saveBoard=B=>{try{localStorage.setItem('rocksBoard',JSON.stringify(B))}catch(e){}};
 /* ---------- Google Sheets leaderboard ---------- */
@@ -648,18 +648,26 @@ const nz=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
 const boardKey=x=>nz(x.n)+'|'+nz(x.c);
 /* one row per student (same name + class): keep the best score only */
 const dedupe=B=>{const m=new Map();for(const x of sortBoard(B.slice())){const k=boardKey(x);if(!m.has(k))m.set(k,x)}return[...m.values()]};
+let boardLive=false,lastSent=null;
 async function syncBoard(){
   if(!SHEET_URL.startsWith('http'))return;
   try{
     const d=await (await fetch(SHEET_URL)).json();
-    saveBoard(dedupe(d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}))).slice(0,50));
+    let L=d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}));
+    if(lastSent&&Date.now()-lastSent.at<60000)L.push(lastSent.e); /* score still on its way to the sheet */
+    const before=JSON.stringify(loadBoard().slice(0,10));
+    saveBoard(dedupe(L).slice(0,50));
+    if(boardLive&&!clrT&&JSON.stringify(loadBoard().slice(0,10))!==before)showBoard(false); /* refresh the open leaderboard */
   }catch(e){}
 }
 function sendScore(e){
   if(!SHEET_URL.startsWith('http'))return;
+  lastSent={e:e,at:Date.now()};
   try{fetch(SHEET_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(e)}).catch(()=>{})}catch(err){}
 }
 syncBoard();
+/* auto-refresh every 10-20 seconds (only while the tab is visible) */
+(function loop(){setTimeout(async()=>{if(!document.hidden)await syncBoard();loop()},10000+Math.random()*10000)})();
 function startFree(){GM='free';streak=0;chRunning=false;show('quiz');loadRock()}
 function showModes(){
   openPanel('اختر طريقة اللعب',pb=>{
@@ -719,6 +727,7 @@ function showBoard(res,me,B){
   B=B||loadBoard();
   const mine=me?B.find(x=>boardKey(x)===boardKey(me)):null,rank=mine?B.indexOf(mine)+1:0;
   openPanel(res?'انتهى الوقت!':'لوحة الصدارة',pb=>{
+    boardLive=!res;
     pb.style.flexDirection='column';pb.style.alignItems='center';pb.style.flexWrap='nowrap';
     const add=(txt,sz,col)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';lines(d,wrapPx(txt,sz,Math.max(200,pb.clientWidth-30)),sz,col);pb.append(d)};
     if(res){
