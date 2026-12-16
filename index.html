@@ -644,11 +644,11 @@ const saveBoard=B=>{try{localStorage.setItem('rocksBoard',JSON.stringify(B))}cat
 const SHEET_URL='https://script.google.com/macros/s/AKfycbyL7yYFUBIbJlcE26b1mEnMBxnlJVM5LJhgy6P1PW2A57y9amLluc2XpYSJk6Mjd7Dz/exec';
 const accOf=x=>x.k/Math.max(1,x.k+x.w);
 const sortBoard=B=>B.sort((a,b)=>b.s-a.s||accOf(b)-accOf(a)||a.t-b.t);
-const nz=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
+const nz=v=>String(v).trim().toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ');
 const boardKey=x=>nz(x.n)+'|'+nz(x.c);
 /* one row per student (same name + class): keep the best score only */
 const dedupe=B=>{const m=new Map();for(const x of sortBoard(B.slice())){const k=boardKey(x);if(!m.has(k))m.set(k,x)}return[...m.values()]};
-let boardLive=false,lastSent=null;
+let boardLive=false,lastSent=null,nextSync=0,lbTimer=null,lbShown=-1;
 async function syncBoard(){
   if(!SHEET_URL.startsWith('http'))return;
   try{
@@ -667,7 +667,16 @@ function sendScore(e){
 }
 syncBoard();
 /* auto-refresh every 10-20 seconds (only while the tab is visible) */
-(function loop(){setTimeout(async()=>{if(!document.hidden)await syncBoard();loop()},10000+Math.random()*10000)})();
+(function loop(){const d=10000+Math.random()*10000;nextSync=Date.now()+d;setTimeout(async()=>{if(!document.hidden)await syncBoard();loop()},d)})();
+/* countdown line at the top of the leaderboard */
+function tickTimer(force){
+  if(!boardLive||!lbTimer||!lbTimer.isConnected)return;
+  const sec=Math.max(0,Math.ceil((nextSync-Date.now())/1000));
+  if(!force&&sec===lbShown)return;
+  lbShown=sec;
+  set(lbTimer,sec>0?'سيتم تحديث القائمة بعد '+sec+' ثانية':'جارٍ تحديث القائمة...',20,'#7dd3fc');
+}
+setInterval(()=>tickTimer(false),500);
 function startFree(){GM='free';streak=0;chRunning=false;show('quiz');loadRock()}
 function showModes(){
   openPanel('اختر طريقة اللعب',pb=>{
@@ -736,6 +745,7 @@ function showBoard(res,me,B){
       add(rank?(rank===1?'أنت الأول في لوحة الصدارة!':'ترتيبك في لوحة الصدارة: '+rank):'لم تدخل أفضل 50 نتيجة هذه المرة',24,rank===1?'#4ade80':'#7dd3fc');
       if(mine&&mine.s>me.s)add('أفضل نتيجة سابقة لك: '+mine.s+' نقطة',22,'#fde68a');
     }
+    if(!res&&SHEET_URL.startsWith('http')){lbTimer=document.createElement('div');lbTimer.style.cssText='display:flex;justify-content:center';pb.append(lbTimer);tickTimer(true)}
     if(!B.length){add('لا توجد نتائج بعد. كن أول من يدخل لوحة الصدارة!',24,'#e0f2fe');return}
     const top=B.slice(0,10);
     top.forEach((x,i)=>{
