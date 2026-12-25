@@ -815,6 +815,7 @@ async function syncBoard(){
     const d0=await (await fetch(SHEET_URL)).json();
     const d=Array.isArray(d0)?d0:((d0&&d0.rows)||[]);
     if(d0&&!Array.isArray(d0)&&d0.v!==undefined)checkVersion(+d0.v);
+    if(STU&&!STU.reg)registerStu();
     let L=d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}));
     if(lastSent&&Date.now()-lastSent.at<60000)L.push(lastSent.e); /* score still on its way to the sheet */
     const before=JSON.stringify(loadBoard().slice(0,10));
@@ -858,7 +859,15 @@ function checkVersion(v){
   if(STU.v==null||STU.v===undefined){STU.v=v;saveStu();return}
   if(STU.v!==v){if(screen==='menu'||screen==='end')doLogout();else pendingLogout=true}
 }
-const sendLogin=u=>{if(SHEET_URL)try{fetch(SHEET_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:'login',n:u.n,c:u.c})}).catch(()=>{})}catch(e){}};
+async function registerStu(){
+  if(!SHEET_URL||!STU||STU.reg)return;
+  const who=STU;
+  try{
+    const r=await fetch(SHEET_URL+(SHEET_URL.includes('?')?'&':'?')+'a=login&n='+encodeURIComponent(who.n)+'&c='+encodeURIComponent(who.c)+'&_='+Date.now(),{cache:'no-store'});
+    const d=await r.json();
+    if(d&&d.ok&&STU===who){STU.reg=true;saveStu();if(d.v!==undefined)checkVersion(+d.v)}
+  }catch(e){}
+}
 function showLogin(){
   openPanel('تسجيل الدخول',pb=>{
     pb.style.flexDirection='column';pb.style.alignItems='stretch';pb.style.flexWrap='nowrap';
@@ -875,7 +884,7 @@ function showLogin(){
 function doLogin(){
   const n=$('in1').value.replace(/\s+/g,' ').trim(),c=$('in2').value.replace(/\s+/g,' ').trim();
   if(!n||!c){set($('perr'),'اكتب اسمك وفصلك أولاً!',24,'#f87171');sfx.bad();return}
-  STU={n,c,v:null};saveStu();sendLogin(STU);closePanel();sfx.ok();renderMenu();syncBoard();
+  STU={n,c,v:null,reg:false};saveStu();registerStu();closePanel();sfx.ok();renderMenu();syncBoard();
 }
 /* teacher: tap the title 5 times -> PIN -> log this device out. (Log everyone out at once from the Google Sheet menu.) */
 const ADMIN_HASH='4o30y7b1c5';
@@ -904,6 +913,7 @@ function showAdmin(){
     pb.style.flexDirection='column';pb.style.alignItems='center';pb.style.flexWrap='nowrap';
     const add=(t,z,c)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';lines(d,wrapPx(t,z,Math.max(200,pb.clientWidth-30)),z,c);pb.append(d)};
     add(STU?'الطالب المسجّل على هذا الجهاز: '+STU.n+' ('+STU.c+')':'لا يوجد طالب مسجّل على هذا الجهاز.',24,'#ffffff');
+    if(STU)add(STU.reg?'تم تسجيله في الجدول.':'لم يُسجَّل في الجدول بعد (يعاد المحاولة تلقائياً عند الاتصال بالإنترنت).',20,STU.reg?'#4ade80':'#fbbf24');
     if(STU){const b=cbtn('تسجيل خروج هذا الجهاز','#fb7185',()=>{doLogout();sfx.click();showAdmin()});pb.append(b)}
     add('لتغيير الرمز السري: اكتب رمزاً جديداً ثم انسخ الناتج إلى ADMIN_HASH في الملف.',20,'#94a3b8');
     const i=document.createElement('input');i.placeholder='رمز جديد';i.maxLength=20;i.style.maxWidth='320px';
