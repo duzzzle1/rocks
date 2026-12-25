@@ -859,15 +859,30 @@ function checkVersion(v){
   if(STU.v==null||STU.v===undefined){STU.v=v;saveStu();return}
   if(STU.v!==v){if(screen==='menu'||screen==='end')doLogout();else pendingLogout=true}
 }
+let regState='pending';
+async function sheetCall(q){
+  const r=await fetch(SHEET_URL+(SHEET_URL.includes('?')?'&':'?')+q+'&_='+Date.now(),{cache:'no-store'});
+  const t=await r.text();let d=null;try{d=JSON.parse(t)}catch(e){}
+  return {d,html:/^\s*</.test(t)};
+}
+function diag(res){
+  if(res.d&&res.d.ok)return 'ok';
+  if(Array.isArray(res.d))return 'old';          /* the link still runs the OLD script */
+  if(res.html)return 'access';                   /* a web page came back: access is not set to Anyone */
+  return 'bad';
+}
 async function registerStu(){
   if(!SHEET_URL||!STU||STU.reg)return;
   const who=STU;
   try{
-    const r=await fetch(SHEET_URL+(SHEET_URL.includes('?')?'&':'?')+'a=login&n='+encodeURIComponent(who.n)+'&c='+encodeURIComponent(who.c)+'&_='+Date.now(),{cache:'no-store'});
-    const d=await r.json();
-    if(d&&d.ok&&STU===who){STU.reg=true;saveStu();if(d.v!==undefined)checkVersion(+d.v)}
-  }catch(e){}
+    const res=await sheetCall('a=login&n='+encodeURIComponent(who.n)+'&c='+encodeURIComponent(who.c));
+    regState=diag(res);
+    if(regState==='ok'&&STU===who){STU.reg=true;saveStu();if(res.d.v!==undefined)checkVersion(+res.d.v)}
+  }catch(e){regState='net'}
 }
+const REG_MSG={pending:'لم يُسجَّل في الجدول بعد (سيُعاد المحاولة تلقائياً).',net:'تعذّر الاتصال بالجدول (تأكد من الإنترنت).',
+  old:'رابط الجدول ما زال يعمل بنسخة قديمة من السكربت. في Apps Script: Deploy ثم Manage deployments ثم New version.',
+  access:'الجدول لا يسمح بالوصول. اجعل Who has access = Anyone عند النشر.',bad:'ردّ غير متوقع من الجدول. تأكد من لصق الكود الجديد ونشره.'};
 function showLogin(){
   openPanel('تسجيل الدخول',pb=>{
     pb.style.flexDirection='column';pb.style.alignItems='stretch';pb.style.flexWrap='nowrap';
@@ -913,7 +928,14 @@ function showAdmin(){
     pb.style.flexDirection='column';pb.style.alignItems='center';pb.style.flexWrap='nowrap';
     const add=(t,z,c)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';lines(d,wrapPx(t,z,Math.max(200,pb.clientWidth-30)),z,c);pb.append(d)};
     add(STU?'الطالب المسجّل على هذا الجهاز: '+STU.n+' ('+STU.c+')':'لا يوجد طالب مسجّل على هذا الجهاز.',24,'#ffffff');
-    if(STU)add(STU.reg?'تم تسجيله في الجدول.':'لم يُسجَّل في الجدول بعد (يعاد المحاولة تلقائياً عند الاتصال بالإنترنت).',20,STU.reg?'#4ade80':'#fbbf24');
+    if(STU)add(STU.reg?'تم تسجيله في الجدول.':REG_MSG[regState]||REG_MSG.pending,20,STU.reg?'#4ade80':'#fbbf24');
+    const tst=document.createElement('div');tst.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';
+    const tb=cbtn('اختبار الربط بالجدول','#7dd3fc',async()=>{
+      if(!SHEET_URL){lines(tst,['لم يتم وضع رابط الجدول في الملف.'],20,'#f87171');return}
+      lines(tst,['جاري الاختبار...'],20,'#e0f2fe');
+      try{const k=diag(await sheetCall('a=ping'));lines(tst,wrapPx(k==='ok'?'الربط سليم والسكربت الجديد يعمل.':REG_MSG[k],20,Math.max(200,pb.clientWidth-30)),20,k==='ok'?'#4ade80':'#f87171');
+        if(k==='ok'&&STU&&!STU.reg)registerStu()}catch(e){lines(tst,[REG_MSG.net],20,'#f87171')}});
+    pb.append(tb,tst);
     if(STU){const b=cbtn('تسجيل خروج هذا الجهاز','#fb7185',()=>{doLogout();sfx.click();showAdmin()});pb.append(b)}
     add('لتغيير الرمز السري: اكتب رمزاً جديداً ثم انسخ الناتج إلى ADMIN_HASH في الملف.',20,'#94a3b8');
     const i=document.createElement('input');i.placeholder='رمز جديد';i.maxLength=20;i.style.maxWidth='320px';
