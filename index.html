@@ -815,7 +815,7 @@ async function syncBoard(){
     const d0=await (await fetch(SHEET_URL)).json();
     const d=Array.isArray(d0)?d0:((d0&&d0.rows)||[]);
     if(d0&&!Array.isArray(d0)&&d0.v!==undefined)checkVersion(+d0.v);
-    if(STU&&!STU.reg)registerStu();
+    if(STU&&!STU.reg)registerStu();else if(STU)checkStu();
     let L=d.map(x=>({n:String(x.n),c:String(x.c),s:+x.s||0,k:+x.k||0,w:+x.w||0,t:+x.t||0}));
     if(lastSent&&Date.now()-lastSent.at<60000)L.push(lastSent.e); /* score still on its way to the sheet */
     const before=JSON.stringify(loadBoard().slice(0,10));
@@ -887,6 +887,14 @@ async function registerStu(){
     who.posted=true;saveStu();
     try{fetch(SHEET_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:'login',n:who.n,c:who.c})}).catch(()=>{})}catch(e){}
   }
+}
+/* if the teacher removed this student from the sheet, log this device out too */
+async function checkStu(){
+  const who=STU;if(!SHEET_URL||!who||!who.reg)return;
+  try{
+    const res=await sheetCall('a=status&d='+b64u(JSON.stringify({n:who.n,c:who.c})));
+    if(res.d&&res.d.ok&&res.d.exists===false&&STU===who){if(screen==='menu'||screen==='end')doLogout();else pendingLogout=true}
+  }catch(e){}
 }
 const REG_MSG={taken:'هذا الاسم مسجّل بفصل آخر على جهاز آخر.',pending:'لم يُسجَّل في الجدول بعد (سيُعاد المحاولة تلقائياً).',net:'لم يصل ردّ من الجدول: تأكد من الإنترنت، ومن أن النشر على Anyone وبنسخة جديدة (Manage deployments ثم New version).',
   old:'رابط الجدول ما زال يعمل بنسخة قديمة من السكربت. في Apps Script: Deploy ثم Manage deployments ثم New version.',
