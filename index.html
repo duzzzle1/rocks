@@ -861,7 +861,7 @@ function checkVersion(v){
 }
 let regState='pending';
 async function sheetCall(q){
-  const r=await fetch(SHEET_URL+(SHEET_URL.includes('?')?'&':'?')+q+'&_='+Date.now(),{cache:'no-store'});
+  const r=await fetch(SHEET_URL+(SHEET_URL.includes('?')?'&':'?')+q+'&_='+Date.now());   /* no extra headers: a "cache" option would force a CORS preflight, which Apps Script rejects */
   const t=await r.text();let d=null;try{d=JSON.parse(t)}catch(e){}
   return {d,html:/^\s*</.test(t)};
 }
