@@ -867,6 +867,7 @@ async function sheetCall(q){
 }
 function diag(res){
   if(res.d&&res.d.ok)return 'ok';
+  if(res.d&&res.d.taken)return 'taken';
   if(Array.isArray(res.d))return 'old';          /* the link still runs the OLD script */
   if(res.html)return 'access';                   /* a web page came back: access is not set to Anyone */
   return 'bad';
@@ -879,6 +880,7 @@ async function registerStu(){
     const res=await sheetCall('a=login&d='+b64u(JSON.stringify({n:who.n,c:who.c})));
     regState=diag(res);
     if(regState==='ok'&&STU===who){STU.reg=true;saveStu();if(res.d.v!==undefined)checkVersion(+res.d.v)}
+    if(regState==='taken'&&STU===who){if(screen==='menu'||screen==='end')doLogout();else pendingLogout=true}
   }catch(e){regState='net'}
   /* backup route (a plain POST, the same way scores are sent): used once if the confirmed route failed */
   if(regState!=='ok'&&STU===who&&!who.posted){
@@ -886,7 +888,7 @@ async function registerStu(){
     try{fetch(SHEET_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:'login',n:who.n,c:who.c})}).catch(()=>{})}catch(e){}
   }
 }
-const REG_MSG={pending:'لم يُسجَّل في الجدول بعد (سيُعاد المحاولة تلقائياً).',net:'لم يصل ردّ من الجدول: تأكد من الإنترنت، ومن أن النشر على Anyone وبنسخة جديدة (Manage deployments ثم New version).',
+const REG_MSG={taken:'هذا الاسم مسجّل بفصل آخر على جهاز آخر.',pending:'لم يُسجَّل في الجدول بعد (سيُعاد المحاولة تلقائياً).',net:'لم يصل ردّ من الجدول: تأكد من الإنترنت، ومن أن النشر على Anyone وبنسخة جديدة (Manage deployments ثم New version).',
   old:'رابط الجدول ما زال يعمل بنسخة قديمة من السكربت. في Apps Script: Deploy ثم Manage deployments ثم New version.',
   access:'الجدول لا يسمح بالوصول. اجعل Who has access = Anyone عند النشر.',bad:'ردّ غير متوقع من الجدول. تأكد من لصق الكود الجديد ونشره.'};
 function showLogin(){
@@ -897,15 +899,35 @@ function showLogin(){
     const mk=(label,ph,id)=>{const w=document.createElement('div');w.className='fld';const l=document.createElement('div');set(l,label,28,'#fde68a');
       const i=document.createElement('input');i.id=id;i.maxLength=24;i.placeholder=ph;i.autocomplete='off';i.dir='auto';w.append(l,i);pb.append(w);return i};
     mk('اسمك','اسمك الثنائي','in1');const i2=mk('الفصل','فصلك','in2');
+    const ch=document.createElement('div');ch.id='chint';ch.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';i2.parentElement.append(ch);
     const er=document.createElement('div');er.id='perr';er.style.cssText='display:flex;justify-content:center;min-height:30px';pb.append(er);
     i2.onkeydown=e=>{if(e.key==='Enter')doLogin()};
   },[['دخول','#4ade80',doLogin],['رجوع','#ffffff',closePanel]]);
   setTimeout(()=>{try{$('in1').focus()}catch(e){}},60);
 }
-function doLogin(){
+let loginBusy=false;
+function loginNow(n,c,reg,v){STU={n,c,v:(v===undefined?null:v),reg:!!reg};saveStu();closePanel();sfx.ok();renderMenu();syncBoard();if(!reg)registerStu()}
+function showTaken(cl){
+  sfx.bad();
+  const er=$('perr'),w=Math.max(200,$('pb').clientWidth-30);er.replaceChildren();er.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;min-height:30px';
+  const blk=(t,z,col)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center';lines(d,wrapPx(t,z,w),z,col);er.append(d)};
+  blk('يوجد اسم مثل هذا بالفعل!',26,'#f87171');
+  blk('هذا الاسم مسجّل على جهاز آخر. اكتب نفس الفصل الذي استخدمته هناك لتدخل بالمعلومات نفسها.',22,'#e0f2fe');
+  const h=$('chint');h.replaceChildren();
+  if(cl.length)lines(h,wrapPx('الفصل المسجّل: '+cl.join(' ، '),28,w),28,'#fbbf24');
+}
+async function doLogin(){
+  if(loginBusy)return;
   const n=$('in1').value.replace(/\s+/g,' ').trim(),c=$('in2').value.replace(/\s+/g,' ').trim();
   if(!n||!c){set($('perr'),'اكتب اسمك وفصلك أولاً!',24,'#f87171');sfx.bad();return}
-  STU={n,c,v:null,reg:false};saveStu();registerStu();closePanel();sfx.ok();renderMenu();syncBoard();
+  if(!SHEET_URL){loginNow(n,c,false);return}
+  loginBusy=true;const btn=$('pf').firstElementChild;if(btn)btn.disabled=true;
+  $('chint').replaceChildren();set($('perr'),'جاري التحقق من الاسم...',22,'#e0f2fe');
+  let res=null;try{res=await sheetCall('a=login&d='+b64u(JSON.stringify({n,c})))}catch(e){}
+  loginBusy=false;if(btn)btn.disabled=false;
+  if(res&&res.d&&res.d.ok){loginNow(n,c,true,res.d.v);return}
+  if(res&&res.d&&res.d.taken){showTaken(res.d.classes||[]);return}
+  loginNow(n,c,false);   /* the sheet could not be reached: let the student in, the registration is retried later */
 }
 /* teacher: tap the title 5 times -> PIN -> log this device out. (Log everyone out at once from the Google Sheet menu.) */
 const ADMIN_HASH='4o30y7b1c5';
