@@ -87,7 +87,7 @@ body.c900 #fb{bottom:142px;max-height:34%}
 #ph{padding:8px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;border-bottom:3px solid #fff2}
 #pb{overflow:auto;padding:12px;flex:1;min-height:0;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:stretch}
 #pf{display:flex;justify-content:flex-end;direction:ltr;gap:8px;padding:8px 10px;border-top:3px solid #fff2}
-.mc{flex:1 1 300px;border:0;padding:4px;position:relative;overflow:hidden;background:none;cursor:pointer;box-shadow:0 6px 0 #000a}
+.mc{flex:0 0 auto;width:100%;border:0;padding:4px;position:relative;overflow:hidden;background:none;cursor:pointer;box-shadow:0 6px 0 #000a}
 .mc>span{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;background:#0a1030;padding:14px 10px;height:100%}
 @media(hover:hover){.mc:hover{filter:brightness(1.2)}}
 .fld{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
@@ -1016,6 +1016,7 @@ function showAdmin(){
 function startFree(){GM='free';streak=0;chRunning=false;chLive=false;show('quiz');loadRock()}
 function showModes(){
   openPanel('اختر طريقة اللعب',pb=>{
+    pb.style.flexDirection='column';pb.style.flexWrap='nowrap';pb.style.alignItems='stretch';
     const defs=[['free','اللعب الحر','تعلّم بدون ضغط: '+(TL[ti]?'لكل صخرة '+TL[ti]+' ثانية':'بدون مؤقت')+'، ويظهر شرح بعد كل إجابة، مع تلميحات تساعدك.','#22d3ee','#6366f1'],
       ['challenge','التحدي','لديك 3 دقائق: أجب عن أكبر عدد من الصخور بشكل صحيح، واحصل على أعلى نتيجة لتظهر في لوحة الصدارة!','#f59e0b','#ef4444']];
     defs.forEach(d=>{
