@@ -834,6 +834,8 @@ function closePanel(){panelOpen=false;boardLive=false;$('pn').classList.remove('
 const loadBoard=()=>{try{return JSON.parse(localStorage.getItem('rocksBoard')||'[]')}catch(e){return[]}};
 const saveBoard=B=>{try{localStorage.setItem('rocksBoard',JSON.stringify(B))}catch(e){}};
 /* ---------- Google Sheets leaderboard ---------- */
+/* === رقم الإصدار: يزداد مع كل نسخة جديدة. الصفحات الأقدم تُقفل وتطلب التحديث === */
+const APP_BUILD=2026122701;
 const SHEET_URL='https://script.google.com/macros/s/AKfycbyL7yYFUBIbJlcE26b1mEnMBxnlJVM5LJhgy6P1PW2A57y9amLluc2XpYSJk6Mjd7Dz/exec';
 const accOf=x=>x.k/Math.max(1,x.k+x.w);
 const sortBoard=B=>B.sort((a,b)=>b.s-a.s||accOf(b)-accOf(a)||a.t-b.t);
@@ -1212,6 +1214,35 @@ $('tg').onclick=()=>{if(MOBILE)return;manual=true;setMode(mode==='touch'?'mouse'
 
 /* ---------- main loop ---------- */
 let ok3d=initGL();initEarth();
+/* ---------- old version lock: a page that is older than the published file covers the screen and asks for a refresh ---------- */
+let updateFound=false,lockOn=false;
+async function checkUpdate(){
+  if(lockOn||!/^https?:$/.test(location.protocol))return;
+  try{
+    const r=await fetch(location.href.split('#')[0].split('?')[0]+'?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const m=(await r.text()).match(/const APP_BUILD=(\d+)/);
+    if(m&&+m[1]>APP_BUILD)updateFound=true;
+  }catch(e){}
+}
+function showUpdateLock(){
+  if(lockOn)return;lockOn=true;sndOn=false;
+  try{$('app').inert=true}catch(e){}
+  const el=document.createElement('div');el.id='updlock';
+  el.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(2,4,14,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;text-align:center;touch-action:none';
+  const w=Math.min(innerWidth*.9,640);
+  const add=(t,z,c)=>{const d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;align-items:center';lines(d,wrapPx(t,z,w),z,c);el.append(d)};
+  add('تحديث جديد!',56,'#fbbf24');
+  add('يجب تحديث الصفحة للحصول على الميزات الجديدة والتحسينات.',28,'#ffffff');
+  add('اضغط الزر أدناه، أو حدّث الصفحة بنفسك لتكمل اللعب.',22,'#e0f2fe');
+  const b=cbtn('تحديث الصفحة','#4ade80',()=>{location.replace(location.href.split('#')[0].split('?')[0]+'?v='+Date.now())});
+  el.append(b);document.body.append(el);
+}
+setInterval(checkUpdate,60000);setTimeout(checkUpdate,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+addEventListener('online',checkUpdate);
+setInterval(()=>{if(updateFound&&!lockOn&&!chLive)showUpdateLock()},1000);   /* a running challenge is never cut off: the lock waits until it ends */
+
 let FRM=1,lastT=0,lastEarth=0,lastGL=0,lastRaw=0,lagEma=16.7,lagSince=0,lagGrace=0,toastAt=-1e9,toastT=0;
 const chance=p=>Math.random()<1-Math.pow(1-p,FRM);
 /* lag warning: shown when the browser itself delivers frames slowly for a few seconds */
@@ -1237,6 +1268,7 @@ function applyQuality(q){
   resize();
 }
 function loop(t){
+  if(lockOn)return;
   requestAnimationFrame(loop);
   const raw=t-lastRaw;lastRaw=t;lagCheck(t,raw);
   const dt=t-lastT;if(QP.cap&&dt<QP.cap)return;        /* frame cap (Medium 72 fps, Low 30 fps; High: none) */
